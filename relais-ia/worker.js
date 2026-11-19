@@ -3,6 +3,7 @@
      GEMINI_KEY     Google Gemini API (aistudio.google.com, sans carte)
      GROQ_KEY       Groq (console.groq.com, sans carte)
      OPENROUTER_KEY OpenRouter, modèles « :free » (openrouter.ai, sans carte)
+     APINEX_KEY     APInex, SEULEMENT les modèles « free/ » (jamais les modèles payants : le site est public)
    Une seule clé suffit ; chaque clé ajoutée augmente la vitesse.
    Les clés restent cachées ici (secrets Cloudflare) : elles ne sont jamais envoyées aux navigateurs,
    et seul le site SMSM Traduction peut utiliser ce relais. */
@@ -30,6 +31,14 @@ const PROVIDERS = {
         .map(i => ({ id: i, vision: /(llama-4|maverick|scout)/i.test(i), rpm: 4 })); // quota gratuit en tokens : ~4 passages/min par modèle
     },
   },
+  apinex: {
+    key: "APINEX_KEY", base: "https://api.apinex.bond/v1", fallback: ["free/kimi-k3"],
+    pick(ids) { // 15 requêtes/min au total pour le compte gratuit : 5 modèles à 3/min
+      const pref = i => { const k = [/kimi/i, /qwen/i, /deepseek/i, /glm/i].findIndex(r => r.test(i)); return k < 0 ? 9 : k; };
+      return ids.filter(i => /^free\//i.test(i) && !BAD.test(i)).sort((a, b) => pref(a) - pref(b)).slice(0, 5)
+        .map(i => ({ id: i, vision: false, rpm: 3 }));
+    },
+  },
   openrouter: {
     key: "OPENROUTER_KEY", base: "https://openrouter.ai/api/v1",
     pick(ids) {
@@ -50,12 +59,13 @@ async function models(env) {
   const list = [];
   await Promise.all(Object.entries(PROVIDERS).map(async ([name, p]) => {
     if (!env[p.key]) return;
+    let ids = [];
     try {
       const r = await fetch(p.base + "/models", { headers: { authorization: "Bearer " + env[p.key] } });
-      if (!r.ok) return;
-      const ids = ((await r.json()).data || []).map(m => String(m.id));
-      for (const m of p.pick(ids)) list.push({ ...m, id: name + "/" + m.id, provider: name });
+      if (r.ok) ids = ((await r.json()).data || []).map(m => String(m.id));
     } catch (e) {}
+    if (!ids.length && p.fallback) ids = p.fallback;
+    for (const m of p.pick(ids)) list.push({ ...m, id: name + "/" + m.id, provider: name });
   }));
   CACHE = { at: Date.now(), list };
   return list;
