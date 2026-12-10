@@ -4,6 +4,7 @@
      GROQ_KEY       Groq (console.groq.com, sans carte)
      OPENROUTER_KEY OpenRouter, modèles « :free » (openrouter.ai, sans carte)
      APINEX_KEY     APInex, SEULEMENT les modèles « free/ » (jamais les modèles payants : le site est public)
+     ANTHROPIC_KEY  Claude (console.anthropic.com) : PAYANT à l'usage, la seule façon d'avoir la qualité et la vitesse de Claude
      CEREBRAS_KEY   Cerebras (cloud.cerebras.ai, sans carte) : très rapide
      MISTRAL_KEY    Mistral, offre gratuite Experiment (console.mistral.ai)
      SAMBANOVA_KEY  SambaNova (cloud.sambanova.ai, niveau gratuit)
@@ -44,6 +45,12 @@ const PROVIDERS = {
         .map(i => ({ id: i, vision: false, rpm: 3 }));
     },
   },
+  anthropic: {
+    key: "ANTHROPIC_KEY", base: "https://api.anthropic.com/v1", fallback: ["claude-haiku-5-5", "claude-sonnet-5-5"],
+    pick(ids) { // seulement ces deux modèles ; la clé n'est utilisée que si elle est installée
+      return ["claude-sonnet-5-5", "claude-haiku-5-5"].filter(m => ids.includes(m)).map(id => ({ id, vision: true, rpm: 50 }));
+    },
+  },
   cerebras: {
     key: "CEREBRAS_KEY", base: "https://api.cerebras.ai/v1", // cloud.cerebras.ai, gratuit, très rapide
     pick(ids) { return ids.filter(i => !BAD.test(i) && /(llama|qwen|gpt-oss|glm|deepseek)/i.test(i) && size(i) >= 17).slice(0, 6).map(id => ({ id, vision: false, rpm: 20 })); },
@@ -77,6 +84,7 @@ function cors(origin) {
 }
 const json = (obj, status, h) => new Response(JSON.stringify(obj), { status, headers: { ...h, "content-type": "application/json" } });
 
+const PAID = { day: "", n: 0 };
 let CACHE = null;
 async function models(env) {
   if (CACHE && Date.now() - CACHE.at < 6 * 3600e3) return CACHE.list;
@@ -110,6 +118,11 @@ export default {
         const m = (await models(env)).find(x => x.id === body.model);
         if (!m) return json({ error: "model not allowed" }, 404, h);
         const p = PROVIDERS[m.provider];
+        if (m.provider === "anthropic") { // garde-fou de coût : plafond par jour et par instance
+          const day = new Date().toISOString().slice(0, 10);
+          if (PAID.day !== day) { PAID.day = day; PAID.n = 0; }
+          if (++PAID.n > (+env.CLAUDE_DAILY_MAX || 1500)) return json({ error: "daily cap" }, 429, { ...h, "retry-after": "3600" });
+        }
         body.model = m.id.slice(m.provider.length + 1);
         delete body.chat_template_kwargs; delete body.reasoning_effort; // paramètres propres à OVH
         body.max_tokens = Math.min(+body.max_tokens || 8000, m.provider === "groq" ? 8000 : 16000);

@@ -2257,7 +2257,7 @@ try{const r=localStorage.getItem("smsm.relay");if(r)ENG.base=r.replace(/\/+$/,""
 // ordre de préférence pour la qualité (arabe ↔ français) : le plus grand modèle d'abord
 const PREF=[/qwen3[\w.]*-(2|3|4)\d\db/i,/deepseek/i,/llama-3_3-70b/i,/gpt-oss-120b/i,/qwen3[\w.]*-(27|32)b/i,/mistral-small/i,/llama/i,/mistral/i,/qwen/i,/gpt-oss/i];
 const rank=id=>{const i=PREF.findIndex(r=>r.test(id));return i<0?99:i};
-const QUAL=[[/vl[\w.-]*(72|90|235|397)b|llama-3\.2-90b/i,84],[/qwen3[\w.]*-(2|3|4)\d\d|qwen3-235b|397b/i,95],[/kimi-k\d/i,93],[/glm-?[4-9]/i,88],[/deepseek/i,92],[/gemini[\w.-]*flash/i,90],[/maverick|llama-4/i,86],[/llama-3[._]3-70b/i,85],[/gpt-oss-120b/i,83],[/gemma-4|gemma-3-27b/i,80],[/mistral-(large|medium)/i,88],[/qwen[\w.]*-(27|30|32)b/i,78],[/mistral-small|24b/i,74],[/70b/i,72],[/gpt-oss-20b/i,65],[/gemma/i,60],[/(7|8|9|12|14)b/i,50]];
+const QUAL=[[/claude-sonnet/i,99],[/claude-haiku/i,96],[/vl[\w.-]*(72|90|235|397)b|llama-3\.2-90b/i,84],[/qwen3[\w.]*-(2|3|4)\d\d|qwen3-235b|397b/i,95],[/kimi-k\d/i,93],[/glm-?[4-9]/i,88],[/deepseek/i,92],[/gemini[\w.-]*flash/i,90],[/maverick|llama-4/i,86],[/llama-3[._]3-70b/i,85],[/gpt-oss-120b/i,83],[/gemma-4|gemma-3-27b/i,80],[/mistral-(large|medium)/i,88],[/qwen[\w.]*-(27|30|32)b/i,78],[/mistral-small|24b/i,74],[/70b/i,72],[/gpt-oss-20b/i,65],[/gemma/i,60],[/(7|8|9|12|14)b/i,50]];
 function qual(id){const h=QUAL.find(([r])=>r.test(id));return h?h[1]:50}
 function sortModels(){ENG.models.sort((a,b)=>qual(b)-qual(a)||(ENG.baseOf[b]?1:0)-(ENG.baseOf[a]?1:0));ENG.vision.sort((a,b)=>qual(b)-qual(a))}
 const sleep=(ms,signal)=>new Promise((res,rej)=>{const t=setTimeout(res,ms);signal&&signal.addEventListener("abort",()=>{clearTimeout(t);rej({code:"cancelled"})},{once:true})});
