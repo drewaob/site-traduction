@@ -6,7 +6,8 @@ Site de traduction de l'église, spécialisé **arabe ↔ français**, et plus d
   - L'appel part du navigateur de chaque traducteur, donc chacun a son propre quota : 2 requêtes par minute et par modèle.
   - Le site répartit le travail entre les modèles disponibles et gère la file d'attente.
 - **Lecture des scans et photos (OCR)** : Tesseract, open source, dans le navigateur. Arabe, français et anglais, sans limite.
-- **Fichiers** : Word, PowerPoint et Excel ressortent au même format et avec la même mise en page. PDF, scans, texte et HTML sont reconstruits.
+- **Fichiers** : Word, PowerPoint et Excel ressortent au même format et avec la même mise en page. Les PDF sont relus avec leur structure (titres, listes, tableaux, colonnes, centrage, images, sauts de page, sans en-têtes ni numéros répétés) ; scans, texte et HTML sont reconstruits.
+- **Relais IA** (`relais-ia/worker.js`) : Gemini, Groq, OpenRouter, APInex, et en option Cerebras, Mistral, SambaNova et NVIDIA (une clé gratuite par fournisseur, à mettre dans les secrets Cloudflare `CEREBRAS_KEY`, `MISTRAL_KEY`, `SAMBANOVA_KEY`, `NVIDIA_KEY`). Plus il y a de clés, plus la traduction est rapide.
 - **Lexique du diocèse** : `site/data/catechese.json` (143 termes et 16 conventions), appliqué automatiquement.
 - **Hébergement** : GitHub Pages, gratuit. Publication automatique à chaque modification de `main`, via `.github/workflows/pages.yml`.
 

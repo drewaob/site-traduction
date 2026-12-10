@@ -4,6 +4,10 @@
      GROQ_KEY       Groq (console.groq.com, sans carte)
      OPENROUTER_KEY OpenRouter, modèles « :free » (openrouter.ai, sans carte)
      APINEX_KEY     APInex, SEULEMENT les modèles « free/ » (jamais les modèles payants : le site est public)
+     CEREBRAS_KEY   Cerebras (cloud.cerebras.ai, sans carte) : très rapide
+     MISTRAL_KEY    Mistral, offre gratuite Experiment (console.mistral.ai)
+     SAMBANOVA_KEY  SambaNova (cloud.sambanova.ai, niveau gratuit)
+     NVIDIA_KEY     NVIDIA NIM (build.nvidia.com, crédits gratuits)
    Une seule clé suffit ; chaque clé ajoutée augmente la vitesse.
    Les clés restent cachées ici (secrets Cloudflare) : elles ne sont jamais envoyées aux navigateurs,
    et seul le site SMSM Traduction peut utiliser ce relais. */
@@ -17,11 +21,12 @@ const size = id => { const m = /(\d+(?:\.\d+)?)b\b/i.exec(id); return m ? parseF
 const PROVIDERS = {
   gemini: {
     key: "GEMINI_KEY", base: "https://generativelanguage.googleapis.com/v1beta/openai",
-    pick(ids) {
+    pick(ids) { // chaque modèle a son propre quota gratuit : on les prend tous (versions stables seulement)
       ids = ids.map(i => i.replace(/^models\//, "")).filter(i => !BAD.test(i));
-      const lite = ids.filter(i => /^gemini-[\d.]+-flash-lite$/i.test(i)).sort(newer)[0];
-      const gemma = ids.filter(i => /^gemma-\d/i.test(i)).sort((a, b) => newer(a, b) || size(b) - size(a))[0];
-      return [lite && { id: lite, vision: true, rpm: 14 }, gemma && { id: gemma, rpm: 28 }].filter(Boolean);
+      const lite = ids.filter(i => /^gemini-[\d.]+-flash-lite$/i.test(i)).sort(newer).slice(0, 2);
+      const flash = ids.filter(i => /^gemini-[\d.]+-flash$/i.test(i)).sort(newer).slice(0, 2);
+      const gemma = ids.filter(i => /^gemma-\d/i.test(i) && size(i) >= 12 && size(i) < 100).sort((a, b) => newer(a, b) || size(b) - size(a)).slice(0, 3);
+      return [...lite.map(id => ({ id, vision: true, rpm: 14 })), ...flash.map(id => ({ id, vision: true, rpm: 8 })), ...gemma.map(id => ({ id, rpm: 25 }))];
     },
   },
   groq: {
@@ -37,6 +42,25 @@ const PROVIDERS = {
       const pref = i => { const k = [/kimi/i, /qwen/i, /deepseek/i, /glm/i].findIndex(r => r.test(i)); return k < 0 ? 9 : k; };
       return ids.filter(i => /^free\//i.test(i) && !BAD.test(i)).sort((a, b) => pref(a) - pref(b)).slice(0, 5)
         .map(i => ({ id: i, vision: false, rpm: 3 }));
+    },
+  },
+  cerebras: {
+    key: "CEREBRAS_KEY", base: "https://api.cerebras.ai/v1", // cloud.cerebras.ai, gratuit, très rapide
+    pick(ids) { return ids.filter(i => !BAD.test(i) && /(llama|qwen|gpt-oss|glm|deepseek)/i.test(i) && size(i) >= 17).slice(0, 6).map(id => ({ id, vision: false, rpm: 20 })); },
+  },
+  mistral: {
+    key: "MISTRAL_KEY", base: "https://api.mistral.ai/v1", // console.mistral.ai, offre gratuite « Experiment »
+    pick(ids) { return ids.filter(i => /^(mistral-(large|medium|small)|pixtral-large)-latest$/i.test(i)).map(id => ({ id, vision: /pixtral/i.test(id), rpm: 8 })); },
+  },
+  sambanova: {
+    key: "SAMBANOVA_KEY", base: "https://api.sambanova.ai/v1", // cloud.sambanova.ai, niveau gratuit
+    pick(ids) { return ids.filter(i => !BAD.test(i) && /(llama|qwen|deepseek|gpt-oss|mistral)/i.test(i) && !/(embed|e5)/i.test(i) && size(i) >= 17).slice(0, 5).map(id => ({ id, vision: /(llama-4|maverick)/i.test(id), rpm: 10 })); },
+  },
+  nvidia: {
+    key: "NVIDIA_KEY", base: "https://integrate.api.nvidia.com/v1", // build.nvidia.com, crédits gratuits (~40 requêtes/min au total)
+    pick(ids) {
+      const pref = i => { const k = [/qwen3[\w.-]*(235|397)/i, /deepseek/i, /kimi/i, /glm/i, /llama-3\.3-70b/i, /mistral-(large|medium)/i, /gpt-oss-120b/i].findIndex(r => r.test(i)); return k < 0 ? 99 : k; };
+      return ids.filter(i => pref(i) < 99 && !BAD.test(i) && !/(vl|vision|embed|reward|guard|coder|nemoretriever|parse)/i.test(i)).sort((a, b) => pref(a) - pref(b)).slice(0, 6).map(id => ({ id, vision: false, rpm: 6 }));
     },
   },
   openrouter: {
