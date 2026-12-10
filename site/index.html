@@ -863,7 +863,7 @@ $("#offDl").textContent=T("offDl");
   fillSimple($("#profSel"),Object.entries(PROFILES).map(([k,p])=>[k,p[ui]]),S.profile);
   fillSimple($("#readSel"),[["auto",T("rmAuto")],["text",T("rmText")],["vision",T("rmVision")]],S.readMode);
   fillSimple($("#fontSel"),FONTS.map(f=>[f,f]),S.arFont);
-  if(!S.ocrMode&&ENG&&ENG.vision&&ENG.vision.length)S.ocrMode="ai";
+  if(!S.ocrMode&&ENG&&ENG.fast&&ENG.vision.filter(m=>ENG.baseOf[m]).length>=3)S.ocrMode="ai";
   fillSimple($("#ocrSel"),[["ai",T("ocrAI")],["fast",T("ocrFast")]],S.ocrMode||"fast");
   fillSimple($("#digSel"),[["western",T("dWest")],["eastern",T("dEast")]],S.digits);
   fillSimple($("#laySel"),[["target",T("lT")],["side",T("lSide")],["stack",T("lStack")]],S.layout);
@@ -1303,7 +1303,7 @@ async function runOcrRaw(signal){
   // lecture IA avec garde-fou : si aucune page n'est lue au bout de 30 s (modèles gratuits saturés), on passe à la lecture rapide en parallèle
   const child=new AbortController();let stalled=false;d.aiDone=0;
   const onAbort=()=>child.abort();signal.addEventListener("abort",onAbort,{once:true});
-  const wd=setTimeout(()=>{if(!d.aiDone){stalled=true;child.abort()}},30000);
+  const wd=setTimeout(()=>{if(d.aiDone<2){stalled=true;child.abort()}},30000);
   try{return await aiOcr(child.signal)}
   catch(e){
     if(signal.aborted)throw{code:"cancelled"};
@@ -2278,7 +2278,7 @@ async function discoverFast(){
     ms.forEach(m=>{ENG.baseOf[m.id]=base;ENG.limitOf[m.id]=Math.max(1,+m.rpm||10)});
     ENG.models=[...ms.map(m=>m.id),...ENG.models.filter(id=>!ENG.baseOf[id])];
     ENG.vision=[...ms.filter(m=>m.vision).map(m=>m.id),...ENG.vision.filter(id=>!ENG.baseOf[id])];
-    sortModels();imgMax=ENG.vision.length?1:0;if(!S.ocrMode&&imgMax)S.ocrMode="ai";ENG.fast=true;ENG.status="ok";
+    sortModels();imgMax=ENG.vision.length?1:0;if(!S.ocrMode&&ENG.vision.filter(m=>ENG.baseOf[m]).length>=3)S.ocrMode="ai";ENG.fast=true;ENG.status="ok";
   }catch(e){console.warn("relais rapide indisponible",e)}
   renderSettings();
 }
@@ -2295,7 +2295,7 @@ async function discoverOvh(){
     // modèles qui lisent les images (lecture précise des scans)
     ENG.vision=[...ENG.vision.filter(id=>ENG.baseOf[id]),...all.filter(id=>/(vl\b|-vl|vision)/i.test(id)&&!/(embed|ocr)/i.test(id))];sortModels();
     imgMax=ENG.vision.length?1:0;
-    if(!S.ocrMode&&imgMax)S.ocrMode="ai";fillSimple($("#ocrSel"),[["ai",T("ocrAI")],["fast",T("ocrFast")]],S.ocrMode||"fast");
+    fillSimple($("#ocrSel"),[["ai",T("ocrAI")],["fast",T("ocrFast")]],S.ocrMode||"fast");
     ENG.status="ok";
   }catch(e){ENG.status=e instanceof TypeError?"blocked":"unknown"}
   renderSettings();
