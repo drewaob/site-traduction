@@ -1300,7 +1300,16 @@ async function runOcr(signal){await runOcrRaw(signal);
   try{await fixOcrRefs()}catch(e){}}
 async function runOcrRaw(signal){
   const d=S.doc;if(!imgMax||S.ocrMode!=="ai")return tesseractOcr(signal);
-  try{return await aiOcr(signal)}catch(e){if(e&&e.code==="cancelled")throw e;toast(T("ocrFallback"));return tesseractOcr(signal)}
+  // lecture IA avec garde-fou : si aucune page n'est lue au bout de 30 s (modèles gratuits saturés), on passe à la lecture rapide en parallèle
+  const child=new AbortController();let stalled=false;d.aiDone=0;
+  const onAbort=()=>child.abort();signal.addEventListener("abort",onAbort,{once:true});
+  const wd=setTimeout(()=>{if(!d.aiDone){stalled=true;child.abort()}},30000);
+  try{return await aiOcr(child.signal)}
+  catch(e){
+    if(signal.aborted)throw{code:"cancelled"};
+    if(e&&e.code==="cancelled"&&!stalled)throw e;
+    toast(T("ocrFallback"));return tesseractOcr(signal)}
+  finally{clearTimeout(wd);signal.removeEventListener("abort",onAbort)}
 }
 /* découpe les grilles et dessins repérés par l'IA dans la page d'origine (en couleur) et les garde comme images */
 async function cropFigures(html,p){
@@ -1359,7 +1368,7 @@ No code fences, no <html> or <body>, no explanation.`;
   const worker=async()=>{
     while(next<=n){const p=next++;if(signal.aborted)throw{code:"cancelled"};
       const r=await readPage(p);parts[p-1]=r.html;models[p-1]=r.model;
-      done++;docMsg(T("ocrPage",{a:done,n}));prog(done/n*.4);
+      done++;d.aiDone=done;docMsg(T("ocrPage",{a:done,n}));prog(done/n*.4);
     }
   };
   docMsg(T("ocrPage",{a:0,n}));
