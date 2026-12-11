@@ -1844,6 +1844,13 @@ function renderSegs(){
 }
 
 /* ---------- layout (preview + exports) ---------- */
+/* titres de leçon que le scan n'a pas marqués comme titres : section courte reconnue → titre de section */
+const SEC=/^(pour commencer|accroche|d[ée]veloppement|mise en pratique|application|pri[èe]re|histoire|le savais-tu|objectifs?|plan de la le[çc]on|verset (cl[ée]|[àa] retenir)|remarque|conclusion|activit[ée]|r[ée]vision|jeu|apprends de la bible|ma libert[ée])\b/i;
+function lessonify(h){
+  return h.replace(/^<p(?:\s[^>]*)?>([^<]{3,70})<\/p>$/,(m,t)=>{
+    const x=t.trim();if(!SEC.test(x)||/[.!?]$/.test(x.replace(/\.{3,}/g,"")))return m;
+    return /^(objectifs?|plan de la le[çc]on)\s*:?$/i.test(x)?`<h3>${t}</h3>`:`<h2>${t}</h2>`});
+}
 function exportData(){
   if(S.tab==="text"){
     const tb=t=>t.split(/\n\s*\n/).filter(x=>x.trim()).map(p=>"<p>"+esc(p.trim()).replace(/\n/g,"<br>")+"</p>");
@@ -1851,7 +1858,7 @@ function exportData(){
     return{src:S.src==="auto"?(S.text.detected||"fr"):S.src,tgt:S.tgt,sb:tb(S.text.srcUsed||$("#srcText").value),tb:tb(S.text.out),name:(S.text.srcUsed||"traduction").split("\n")[0].slice(0,40)};
   }
   const d=S.doc;if(!d.blocks.length)return null;
-  const tbk=d.done?d.tblocks.map(b=>b.missing?`<div class="missing"><p class="miss-label">[${esc(T("notTranslated"))}]</p>${b.html}</div>`:b.html):[];
+  const tbk=d.done?d.tblocks.map(b=>b.missing?`<div class="missing"><p class="miss-label">[${esc(T("notTranslated"))}]</p>${b.html}</div>`:(S.tgt==="fr"?lessonify(b.html):b.html)):[];
   return{src:S.src==="auto"?(d.detected||"ar"):S.src,tgt:S.tgt,sb:d.blocks,tb:tbk,name:(d.name||"document").replace(/\.[^.]+$/,"")};
 }
 function withImgs(h){return h.replace(/<img([^>]*?)data-img="(\d+)"([^>]*)>/g,(m,a,n,b)=>`<img${a}data-img="${n}" src="${IMGS[+n]?esc(IMGS[+n].src):""}"${b}>`)}
