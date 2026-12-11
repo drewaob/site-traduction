@@ -1651,7 +1651,10 @@ async function translateDoc(retryOnly){
     let idx=0;const runners=Array.from({length:parallel()},async()=>{while(idx<chunks.length&&!stop){const ch=chunks[idx++];await work(ch)}});
     await Promise.all(runners);
     // rattrapage automatique : les passages oubliés ou mal traduits repartent seuls, en morceaux plus petits, sur un autre modèle
-    for(let pass=0;pass<3&&!stop;pass++){
+    // éléments qui ne se traduisent pas (lettres isolées, grilles, 1-3 mots, symboles) : gardés tels quels, jamais relancés
+    d.tblocks.forEach((b,i)=>{if(b&&b.missing&&!/<img/i.test(d.blocks[i])){const tx=d.blocks[i].replace(/<[^>]+>/g," ").trim(),w=tx.split(/\s+/).filter(x=>/[\p{L}]{2,}/u.test(x));if(w.length<=2){d.tblocks[i]={html:d.blocks[i]}}}});
+    const _r0=Date.now();
+    for(let pass=0;pass<3&&!stop&&Date.now()-_r0<100000;pass++){
       const miss=new Set(d.tblocks.map((b,i)=>(!b||b.missing)?i:-1).filter(i=>i>=0));if(!miss.size)break;
       const rc=makeChunks(d.blocks,miss,[1500,1000,700][pass]);let j=0;docMsg(T("retrying",{n:miss.size}));
       const H="\nNote: these elements are pieces of sentences cut by the page layout. Translate every element on its own, even if its sentence is incomplete, and return every data-b element. Output only the translation, no comments.";
