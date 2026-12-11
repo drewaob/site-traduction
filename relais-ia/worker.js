@@ -67,7 +67,7 @@ const PROVIDERS = {
     key: "NVIDIA_KEY", base: "https://integrate.api.nvidia.com/v1", // build.nvidia.com, crédits gratuits (~40 requêtes/min au total)
     pick(ids) {
       const pref = i => { const k = [/nemotron[\w.-]*(ultra|253|super|120|49)/i, /qwen3[\w.-]*(235|397)/i, /deepseek/i, /kimi/i, /glm/i, /llama-3\.3-70b/i, /mistral-(large|medium)/i, /gpt-oss-120b/i].findIndex(r => r.test(i)); return k < 0 ? 99 : k; };
-      return ids.filter(i => pref(i) < 99 && !BAD.test(i) && !/(vl|vision|embed|reward|guard|safety|coder|nemoretriever|parse|nano)/i.test(i)).sort((a, b) => pref(a) - pref(b)).slice(0, 8).map(id => ({ id, vision: false, rpm: 6 }));
+      return ids.filter(i => pref(i) < 99 && !BAD.test(i) && !/(embed|reward|guard|safety|coder|nemoretriever|parse|nano)/i.test(i)).sort((a, b) => pref(a) - pref(b)).slice(0, 8).map(id => ({ id, vision: /(-vl|vision)/i.test(id), rpm: 6 }));
     },
   },
   openrouter: {
