@@ -1851,6 +1851,33 @@ function lessonify(h){
     const x=t.trim();if(!SEC.test(x)||/[.!?]$/.test(x.replace(/\.{3,}/g,"")))return m;
     return /^(objectifs?|plan de la le[çc]on)\s*:?$/i.test(x)?`<h3>${t}</h3>`:`<h2>${t}</h2>`});
 }
+function lessonInfo(name){const m=/^(\d+)[_\s.-]+(.+)$/.exec((name||"").replace(/\.[a-z0-9]+$/i,""));return m?{n:m[1],title:m[2].replace(/_/g," ").trim()}:null}
+function lessonLayout(tb,name){
+  const txt=h=>{const t=document.createElement("template");t.innerHTML=h;return t.content.textContent.trim()};
+  const tag=h=>(/^<(h[1-3])\b/i.exec(h)||[])[1];
+  const secs=tb.filter(h=>/^<h[12]\b/i.test(h)&&SEC.test(txt(h))).length;if(secs<2)return tb;
+  const li=lessonInfo(name);let i=0,title=null,sub="";
+  if(tag(tb[0])==="h1"){title=txt(tb[0]);i=1}
+  let n=li?li.n:"";if(li)title=li.title;
+  if(!title)return tb;
+  if(tb[i]&&/^<p\b[^>]*>\s*(<[^>]+>)*\s*(th[èe]me|titre de la le[çc]on)\s*:/i.test(tb[i])){sub=txt(tb[i]).replace(/^[^:]*:\s*/,"");i++}
+  const bold=h=>h.replace(/^(<p\b[^>]*>)(\s*(?:<[^>]+>)*)((?:verset(?: cl[ée])?|objectifs?|plan(?: de la le[çc]on)?|th[èe]me|titre de la le[çc]on|mot de passe)\s*:)/i,"$1$2<strong>$3</strong>")
+              .replace(/^(<p\b[^>]*>)(\s*)([A-ZÀ-Ý][\p{L}'’. -]{1,28}\s:)(?=\s)/u,"$1$2<strong>$3</strong>");
+  let out=[`<div class="lhead"><div class="lnum"><span>Leçon</span><b>${esc(n||"")}</b></div><div class="ltit"><h1>${esc(title)}</h1>${sub?`<p class="lsub">${esc(sub)}</p>`:""}</div></div>`];
+  let info=[],cur=null,first=true;
+  for(;i<tb.length;i++){
+    const h=tb[i],t=tag(h);
+    if((t==="h1"||t==="h2")&&SEC.test(txt(h))&&!/^(objectifs?|plan|le savais|verset|remarque)/i.test(txt(h))){
+      if(first&&info.length){out.push(`<div class="infobox">${info.join("")}</div>`);info=[]}
+      first=false;if(cur&&cur.length)out.push(`<div class="secbox">${cur.join("")}</div>`);
+      out.push(`<h2>${h.replace(/^<h[12]\b[^>]*>|<\/h[12]>$/g,"")}</h2>`);cur=[];continue}
+    const b=/^<p\b/i.test(h)?bold(h):/^<h2\b/i.test(h)&&/^(le savais|verset|remarque)/i.test(txt(h))?`<p class="note kn"><strong>${txt(h)}</strong></p>`:h;
+    if(first)info.push(b.replace(/^<h3>(.*)<\/h3>$/,"<p><strong>$1</strong></p>"));else cur.push(b);
+  }
+  if(first&&info.length)out.push(`<div class="infobox">${info.join("")}</div>`);
+  if(cur&&cur.length)out.push(`<div class="secbox">${cur.join("")}</div>`);
+  return out;
+}
 function exportData(){
   if(S.tab==="text"){
     const tb=t=>t.split(/\n\s*\n/).filter(x=>x.trim()).map(p=>"<p>"+esc(p.trim()).replace(/\n/g,"<br>")+"</p>");
@@ -1859,7 +1886,8 @@ function exportData(){
   }
   const d=S.doc;if(!d.blocks.length)return null;
   const tbk=d.done?d.tblocks.map(b=>b.missing?`<div class="missing"><p class="miss-label">[${esc(T("notTranslated"))}]</p>${b.html}</div>`:(S.tgt==="fr"?lessonify(b.html):b.html)):[];
-  return{src:S.src==="auto"?(d.detected||"ar"):S.src,tgt:S.tgt,sb:d.blocks,tb:tbk,name:(d.name||"document").replace(/\.[^.]+$/,"")};
+  const tb2=(S.layout==="target"&&S.tgt==="fr"&&tbk.length)?lessonLayout(tbk,d.name):tbk;
+  return{src:S.src==="auto"?(d.detected||"ar"):S.src,tgt:S.tgt,sb:tb2===tbk?d.blocks:tb2.map(()=>"<p></p>"),tb:tb2,name:(d.name||"document").replace(/\.[^.]+$/,"")};
 }
 function withImgs(h){return h.replace(/<img([^>]*?)data-img="(\d+)"([^>]*)>/g,(m,a,n,b)=>`<img${a}data-img="${n}" src="${IMGS[+n]?esc(IMGS[+n].src):""}"${b}>`)}
 function layoutHtml(x,layout,edit){
@@ -1909,7 +1937,7 @@ let DX;
 const xesc=s=>s.replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,"");
 const LAT_CH=/[A-Za-zÀ-ɏͰ-ϿЀ-ӿ]/;
 function segs(t){const out=[];let cur="",kind=null;for(const ch of t){const k=AR_CH.test(ch)?1:LAT_CH.test(ch)?0:null;if(k===null||kind===null||k===kind){cur+=ch;if(k!==null&&kind===null)kind=k}else{out.push([cur,kind]);cur=ch;kind=k}}if(cur)out.push([cur,kind]);return out}
-function runXml(t,f,rtl){return segs(t).map(([s,k])=>{const r=k===1||(k===null&&rtl);return`<w:r><w:rPr>${f.b?"<w:b/><w:bCs/>":""}${f.i?"<w:i/><w:iCs/>":""}${f.u?'<w:u w:val="single"/>':""}${f.sup?'<w:vertAlign w:val="superscript"/>':f.sub?'<w:vertAlign w:val="subscript"/>':""}${r?"<w:rtl/>":""}</w:rPr><w:t xml:space="preserve">${xesc(s)}</w:t></w:r>`}).join("")}
+function runXml(t,f,rtl){return segs(t).map(([s,k])=>{const r=k===1||(k===null&&rtl);return`<w:r><w:rPr>${f.b?"<w:b/><w:bCs/>":""}${f.i?"<w:i/><w:iCs/>":""}${f.color?`<w:color w:val="${f.color}"/>`:""}${f.sz?`<w:sz w:val="${f.sz}"/><w:szCs w:val="${f.sz}"/>`:""}${f.u?'<w:u w:val="single"/>':""}${f.sup?'<w:vertAlign w:val="superscript"/>':f.sub?'<w:vertAlign w:val="subscript"/>':""}${r?"<w:rtl/>":""}</w:rPr><w:t xml:space="preserve">${xesc(s)}</w:t></w:r>`}).join("")}
 function pXml(runs,rtl,o={}){let pp="";if(o.style)pp+=`<w:pStyle w:val="${o.style}"/>`;if(o.box){const c=o.box[1],bd=a=>`<w:${a} w:val="single" w:sz="${a==="left"?36:6}" w:space="6" w:color="${c}"/>`;pp+=`<w:pBdr>${bd("top")}${bd("left")}${bd("bottom")}${bd("right")}</w:pBdr><w:shd w:val="clear" w:color="auto" w:fill="${o.box[0]}"/>`}if(o.border)pp+='<w:pBdr><w:bottom w:val="single" w:sz="6" w:space="1" w:color="999999"/></w:pBdr>';if(rtl)pp+="<w:bidi/>";if(o.ind)pp+=`<w:ind w:left="${o.ind}"${o.hanging?` w:hanging="${o.hanging}"`:""}/>`;if(o.jc)pp+=`<w:jc w:val="${o.jc}"/>`;return`<w:p><w:pPr>${pp}</w:pPr>${runs}</w:p>`}
 function inlinesXml(nodes,f,rtl){let s="";const arr=[...nodes];arr.forEach((n,idx)=>{
   if(n.nodeType===3){const t=n.nodeValue.replace(/\s+/g," ");if(t)s+=runXml(t,f,rtl);return}
@@ -1926,9 +1954,17 @@ function blockXml(el,rtl,lvl,f={}){
   const tg=el.tagName;
   const jc=el.classList&&el.classList.contains("al-c")?"center":undefined;
   if(/^H[1-6]$/.test(tg))return pXml(inlinesXml(el.childNodes,f,rtl),rtl,{style:"Heading"+Math.min(+tg[1],3),jc});
-  if(tg==="P"||tg==="PRE"){const nf=el.classList.contains("miss-label")?{...f,b:1}:f;const tx=el.textContent.trim();const box=/^(Le savais-tu|هل تعلم|Did you know|Verset|Remarque|Note\b|ملحوظة|لاحظ)/i.test(tx)||el.classList.contains("note")?(/^(Le savais-tu|هل تعلم|Did you know)/i.test(tx)?["EFE8F7","5B2A86"]:["F6E9EE","7B1E3A"]):null;return pXml(inlinesXml(el.childNodes,nf,rtl),rtl,{jc,box})}
+  if(tg==="P"||tg==="PRE"){const nf=el.classList.contains("miss-label")?{...f,b:1}:f;const tx=el.textContent.trim();const box=f.box||(/^(Le savais-tu|هل تعلم|Did you know|Verset|Remarque|Note\b|ملحوظة|لاحظ)/i.test(tx)||el.classList.contains("note")?(/^(Le savais-tu|هل تعلم|Did you know)/i.test(tx)?["EFE8F7","5B2A86"]:["F6E9EE","7B1E3A"]):null);return pXml(inlinesXml(el.childNodes,nf,rtl),rtl,{jc,box})}
   if(tg==="BLOCKQUOTE")return pXml(inlinesXml(el.childNodes,{...f,i:1},rtl),rtl,{box:["EFE8F7","5B2A86"]});
-  if(tg==="DIV")return nodesXml(el,rtl,f);
+  if(tg==="DIV"){const c=el.classList;
+    if(c.contains("lhead")){const num=el.querySelector(".lnum b"),tt=el.querySelector("h1"),sb=el.querySelector(".lsub");
+      const cell=(w,fill,inner)=>`<w:tc><w:tcPr><w:tcW w:w="${w}" w:type="dxa"/><w:shd w:val="clear" w:color="auto" w:fill="${fill}"/><w:vAlign w:val="center"/></w:tcPr>${inner}</w:tc>`;
+      const left=pXml(runXml("Leçon",{color:"FFFFFF",sz:20},false),false,{jc:"center"})+pXml(runXml(num?num.textContent:"",{color:"FFFFFF",b:1,sz:64},false),false,{jc:"center"});
+      const right=pXml(runXml(tt?tt.textContent:"",{color:"7B1E3A",b:1,sz:44},rtl),rtl)+(sb?pXml(runXml(sb.textContent,{color:"7B1E3A",i:1},rtl),rtl):"");
+      return tblOpen(2,rtl,[1500,8138],false)+`<w:tr>${cell(1500,"7B1E3A",left)}${cell(8138,"FBF3DC",right)}</w:tr></w:tbl><w:p/>`}
+    if(c.contains("infobox"))return nodesXml(el,rtl,{...f,box:["FFFBEA","C9A227"]})+"<w:p/>";
+    if(c.contains("secbox"))return nodesXml(el,rtl,{...f,box:["FBEEF2","7B1E3A"]})+"<w:p/>";
+    return nodesXml(el,rtl,f)}
   if(tg==="HR")return el.classList.contains("pg")?'<w:p><w:r><w:br w:type="page"/></w:r></w:p>':pXml("",rtl,{border:true});
   if(tg==="UL"||tg==="OL"){let i=0,out="";for(const li of el.children){if(li.tagName!=="LI")continue;i++;const pre=tg==="OL"?i+". ":"• ";
       const inl=[...li.childNodes].filter(n=>!(n.nodeType===1&&(n.tagName==="UL"||n.tagName==="OL")));
@@ -1997,13 +2033,13 @@ async function buildDocx(x,layout){
 }
 
 /* ---------- export: HTML / PDF / TXT ---------- */
-function docCss(){return`body{margin:0;background:#fff;color:#16181d}.doc{font-family:"Source Serif 4",Georgia,"${S.arFont}",serif;font-size:16px;line-height:1.75;max-width:820px;margin:0 auto;padding:40px 32px}.doc [dir=rtl]{font-family:"${S.arFont}","Source Serif 4",serif;font-size:1.06em}.doc h1{font-size:1.6em;line-height:1.3}.doc h2{font-size:1.3em}.doc table{border-collapse:collapse;width:100%;margin:0 0 1em}.doc th,.doc td{border:1px solid #c9cfdb;padding:6px 10px;text-align:start;vertical-align:top}.doc th{background:#eef1f8}.doc img{max-width:100%;height:auto}.doc .note{font-style:italic;color:#5d6475}.doc .label{font-family:sans-serif;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#5d6475;border-bottom:1px solid #c9cfdb;padding-bottom:6px}.doc .pb{page-break-after:always;break-after:page;height:0}.doc .al-c{text-align:center}.doc hr.pg{border:0;margin:0;height:0;page-break-after:always;break-after:page}.doc .pair{display:grid;grid-template-columns:1fr 1fr;gap:24px;padding:10px 0;border-bottom:1px solid #c9cfdb;page-break-inside:avoid}.doc .pair.head{font-family:sans-serif;font-size:12px;color:#5d6475}.doc .missing{outline:2px solid #c0392b;background:#fdecea}.doc .miss-label{color:#b02a20;font-weight:600}.doc p,.doc li,.doc tr{page-break-inside:avoid}.doc h1{background:#fbf3dc;border-left:6px solid #7b1e3a;color:#7b1e3a;padding:14px 18px;margin:0 0 18px}.doc h2{background:#7b1e3a;color:#fff;padding:6px 14px;margin:26px 0 12px;font-size:1.15em;page-break-after:avoid}.doc h3{color:#7b1e3a;page-break-after:avoid}.doc .note{background:#f6e9ee;border-left:4px solid #7b1e3a;padding:8px 14px;font-style:normal;color:#16181d}.doc blockquote{background:#efe8f7;border-left:4px solid #5b2a86;margin:12px 0;padding:6px 16px}.doc img{display:block;margin:12px auto;max-height:430px;width:auto;max-width:100%;page-break-inside:avoid}`}
+function docCss(){return`body{margin:0;background:#fff;color:#16181d}.doc{font-family:"Source Serif 4",Georgia,"${S.arFont}",serif;font-size:16px;line-height:1.75;max-width:820px;margin:0 auto;padding:40px 32px}.doc [dir=rtl]{font-family:"${S.arFont}","Source Serif 4",serif;font-size:1.06em}.doc h1{font-size:1.6em;line-height:1.3}.doc h2{font-size:1.3em}.doc table{border-collapse:collapse;width:100%;margin:0 0 1em}.doc th,.doc td{border:1px solid #c9cfdb;padding:6px 10px;text-align:start;vertical-align:top}.doc th{background:#eef1f8}.doc img{max-width:100%;height:auto}.doc .note{font-style:italic;color:#5d6475}.doc .label{font-family:sans-serif;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#5d6475;border-bottom:1px solid #c9cfdb;padding-bottom:6px}.doc .pb{page-break-after:always;break-after:page;height:0}.doc .al-c{text-align:center}.doc hr.pg{border:0;margin:0;height:0;page-break-after:always;break-after:page}.doc .pair{display:grid;grid-template-columns:1fr 1fr;gap:24px;padding:10px 0;border-bottom:1px solid #c9cfdb;page-break-inside:avoid}.doc .pair.head{font-family:sans-serif;font-size:12px;color:#5d6475}.doc .missing{outline:2px solid #c0392b;background:#fdecea}.doc .miss-label{color:#b02a20;font-weight:600}.doc p,.doc li,.doc tr{page-break-inside:avoid}.doc h1{background:#fbf3dc;border-left:6px solid #7b1e3a;color:#7b1e3a;padding:14px 18px;margin:0 0 18px}.doc h2{background:#7b1e3a;color:#fff;padding:6px 14px;margin:26px 0 12px;font-size:1.15em;page-break-after:avoid}.doc h3{color:#7b1e3a;page-break-after:avoid}.doc .note{background:#f6e9ee;border-left:4px solid #7b1e3a;padding:8px 14px;font-style:normal;color:#16181d}.doc blockquote{background:#efe8f7;border-left:4px solid #5b2a86;margin:12px 0;padding:6px 16px}.doc img{display:block;margin:12px auto;max-height:430px;width:auto;max-width:100%;page-break-inside:avoid}.doc .lhead{display:flex;margin:0 0 22px;background:#fbf3dc;border-bottom:2px solid #c9a227}.doc .lnum{background:#7b1e3a;color:#fff;text-align:center;padding:10px 18px;min-width:70px}.doc .lnum span{display:block;font-size:.85em}.doc .lnum b{display:block;font-size:2.4em;line-height:1.1}.doc .ltit{padding:10px 22px}.doc .lhead h1{background:none;border:0;padding:0;margin:0;font-size:2em}.doc .lsub{margin:4px 0 0;color:#7b1e3a;font-style:italic}.doc .infobox{background:#fffbea;border:1.5px solid #c9a227;padding:10px 18px;margin:0 0 22px}.doc .secbox{background:#fbeef2;border:1px solid #e3b9c6;border-left:5px solid #7b1e3a;padding:10px 18px;margin:0 0 16px}.doc .secbox p,.doc .infobox p{margin:.5em 0}.doc h2{border-bottom:2px solid #c9a227}`}
 const FONT_LINK="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Cairo:wght@400;600&family=IBM+Plex+Sans+Arabic:wght@400;600&family=Noto+Naskh+Arabic:wght@400;600&family=Noto+Sans+Arabic:wght@400;600&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap";
 function htmlFile(x,layout){const td=isRtl(x.tb.length?x.tgt:x.src)?"rtl":"ltr";return`<!doctype html><html lang="${x.tb.length?x.tgt:x.src}" dir="${td}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(x.name)}</title><link rel="stylesheet" href="${FONT_LINK}"><style>${docCss()}</style></head><body><main class="doc">${layoutHtml(x,layout)}</main></body></html>`}
 /* PDF : impression native du navigateur (texte vectoriel, arabe parfait, jamais de page blanche) */
 async function printPdf(x,layout,base){
   const td=isRtl(x.tb.length?x.tgt:x.src)?"rtl":"ltr";
-  const run=(x.name||"").replace(/\.[a-z0-9]+$/i,"").replace(/^\d+[_\s-]*/,"").replace(/_/g," ").trim();
+  const li=lessonInfo(x.name),run=li?`Leçon ${li.n} · ${li.title}`:(x.name||"").replace(/\.[a-z0-9]+$/i,"").replace(/_/g," ").trim();
   const css=`@page{size:A4;margin:18mm 14mm 18mm;@bottom-center{content:"❦ " counter(page) " ❦";font:10pt Georgia,serif;color:#7b1e3a}}
 html,body{background:#fff}.doc{max-width:none!important;padding:0!important;font-size:12pt!important}
 .runh{position:fixed;top:-12mm;left:0;right:0;text-align:center;font:9pt Georgia,serif;color:#7b1e3a;border-bottom:1px solid #d9b8c3;padding-bottom:2mm}
