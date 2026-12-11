@@ -888,6 +888,8 @@ function baseRules(){return `- Translate faithfully: preserve the meaning, conte
 - Keep numbers, amounts, currencies, reference numbers, e-mails and URLs exactly. In dates translate month names and keep day and year values.
 - In Arabic output write digits as ${S.digits==="eastern"?"Arabic-Indic digits (٠١٢٣٤٥٦٧٨٩)":"Western digits (0123456789)"}.
 - Keep personal names consistent everywhere; when the scripts differ, transliterate them in the standard way and give the original spelling in parentheses on first mention.
+- Never invent facts, places, dates or names that are not in the source: if a word is unclear, translate it literally. Keep a character's gender and name spelling identical throughout (use the most common spelling in the source, transliterated the same way each time).
+- Catechism lessons (Egyptian/Coptic Arabic): standard section titles are rendered consistently: تمهيد/مدخل → « Pour commencer »; عرض/شرح → « Développement »; تطبيق → « Mise en pratique »; هل تعلم → « Le savais-tu ? »; ملحوظة/لاحظ → « Remarque »; آية الحفظ → « Verset à retenir »; أهداف → « Objectifs »; خطة الدرس → « Plan ». Bible verses use the Louis Segond wording when translating into French.
 - Do not add notes, comments or explanations.`}
 function srcLabel(){return S.src==="auto"?"the source language (detect it)":promptName(S.src)}
 function textPrompt(src){return `You are a senior professional translator. Translate the text between <source> tags from ${srcLabel()} into ${promptName(S.tgt)}.
