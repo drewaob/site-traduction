@@ -2490,9 +2490,21 @@ function makeEngine(){
       prompt=[{type:"text",text:prompt},...(await Promise.all(imgs.map(blobToDataUrl))).map(url=>({type:"image_url",image_url:{url}}))];list=ENG.vision.filter(m=>qual(m)>=70);if(!list.length)list=ENG.vision;
     }
     for(let attempt=0;attempt<10;attempt++){
-      const m=await slot(opts.signal,list,opts.avoid);
-      try{const r=await ovhOnce(prompt,opts,m);queueHint(false);return r}
-      catch(e){if(e.code!=="retry")throw e}
+      if(opts.images){
+        const m=await slot(opts.signal,list,opts.avoid);
+        try{const r=await ovhOnce(prompt,opts,m);queueHint(false);return r}
+        catch(e){if(e.code!=="retry")throw e}
+        continue}
+      // double appel : si un modèle traîne plus de 35 s, un second modèle prend le relais en parallèle, le premier qui répond gagne
+      let mA=null;
+      const p1=slot(opts.signal,list,opts.avoid).then(m=>{mA=m;return ovhOnce(prompt,opts,m)}).then(r=>({r}),e=>({e}));
+      const first=await Promise.race([p1,new Promise(res=>setTimeout(()=>res(null),35000))]);
+      if(first){if(first.r){queueHint(false);return first.r}if(first.e.code!=="retry")throw first.e;continue}
+      const av=new Set(opts.avoid||[]);if(mA)av.add(mA);
+      const p2=slot(opts.signal,list,av).then(m=>ovhOnce(prompt,opts,m)).then(r=>({r}),e=>({e}));
+      const a=await Promise.race([p1.then(x=>x.r?x:p2.then(y=>y.r?y:x)),p2.then(y=>y.r?y:p1.then(x=>x.r?x:y))]);
+      if(a.r){queueHint(false);return a.r}
+      if(a.e.code!=="retry")throw a.e
     }
     throw{code:"upstream_error"};
   }
