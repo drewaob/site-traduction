@@ -1297,7 +1297,7 @@ async function tesseractOcr(signal){
   }finally{ws.forEach(w=>w.terminate().catch(()=>{}))}
   d.blocks=blockify(parts.join('<hr class="pg">'));d.ocr=false;autoTarget();
 }
-async function runOcr(signal){await runOcrRaw(signal);
+async function runOcr(signal){const _t=Date.now();try{await runOcrRaw(signal)}finally{S.doc.tOcr=Date.now()-_t;S.doc.ocrWas=(imgMax&&S.ocrMode==='ai'&&!S.doc.fellBack)?'IA':'rapide'}
   const d=S.doc;d.blocks=d.blocks.filter(b=>{if(/<img|<table/i.test(b))return true;const t=b.replace(/<[^>]+>/g,"").trim();return !(t&&/^[\s\d٠-٩.\-–()|]+$/.test(t)&&/[\d٠-٩]/.test(t)&&t.length<8)});
   try{await fixOcrRefs()}catch(e){}}
 async function runOcrRaw(signal){
@@ -1310,7 +1310,7 @@ async function runOcrRaw(signal){
   catch(e){
     if(signal.aborted)throw{code:"cancelled"};
     if(e&&e.code==="cancelled"&&!stalled)throw e;
-    toast(T("ocrFallback"));return tesseractOcr(signal)}
+    S.doc.fellBack=true;toast(T("ocrFallback"));return tesseractOcr(signal)}
   finally{clearTimeout(wd);signal.removeEventListener("abort",onAbort)}
 }
 /* découpe les grilles et dessins repérés par l'IA dans la page d'origine (en couleur) et les garde comme images */
@@ -1614,6 +1614,7 @@ function makeChunks(blocks,only,max=3200){
 }
 async function translateDoc(retryOnly){
   const d=S.doc;if(!sample){docMsg(T("eUnavailable"),"bad");return}
+  const _t0=Date.now();
   if(OFF)return translateOffice(retryOnly);
   if(!d.blocks.length&&!d.ocr)return;
   docCtl?.abort();const ctl=docCtl=new AbortController();busyDoc(true);S.qc=null;$("#qcOut").innerHTML="";
@@ -1662,7 +1663,7 @@ async function translateDoc(retryOnly){
     const miss=d.tblocks.filter(b=>b.missing).length;
     if(stop&&stop.code!=="cancelled")docMsg(errMsg(stop),"bad");
     else if(miss){const el=$("#docMsg");el.hidden=false;el.className="note bad";el.innerHTML="";const s=document.createElement("span");s.textContent=T("missing",{n:miss});const b=document.createElement("button");b.className="btn sm";b.type="button";b.textContent=T("retry");b.onclick=()=>translateDoc(true);el.append(s,b)}
-    else docMsg(T("done",{n:d.blocks.length}),"ok");
+    else docMsg(T("done",{n:d.blocks.length})+" ("+(d.tOcr?"lecture "+d.ocrWas+" "+Math.round(d.tOcr/1000)+" s · ":"")+"traduction "+Math.round((Date.now()-_t0)/1000)+" s)","ok");
     if(S.src==="auto")fillLangSelect($("#srcSel"),true,S.src);
   }catch(e){if(e&&e.code==="vision_off")docMsg(T("visionOff"),"bad");else if(e&&e.code!=="cancelled")docMsg(errMsg(e),"bad")}
   finally{if(docCtl===ctl)busyDoc(false);renderDoc();renderChecks();renderPairHint();renderExtra()}
