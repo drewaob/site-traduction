@@ -1297,7 +1297,7 @@ async function tesseractOcr(signal){
   }finally{ws.forEach(w=>w.terminate().catch(()=>{}))}
   d.blocks=blockify(parts.join('<hr class="pg">'));d.ocr=false;autoTarget();
 }
-async function runOcr(signal){const _t=Date.now();try{await runOcrRaw(signal)}finally{S.doc.tOcr=Date.now()-_t;S.doc.ocrWas=(imgMax&&S.ocrMode==='ai'&&!S.doc.fellBack)?'IA':'rapide'}
+async function runOcr(signal){const _t=Date.now();try{await runOcrRaw(signal)}finally{if(S.doc.tessW){S.doc.tessW.terminate().catch(()=>{});S.doc.tessW=null}S.doc.tOcr=Date.now()-_t;S.doc.ocrWas=(imgMax&&S.ocrMode==='ai'&&!S.doc.fellBack)?'IA':'rapide'}
   const d=S.doc;d.blocks=d.blocks.filter(b=>{if(/<img|<table/i.test(b))return true;const t=b.replace(/<[^>]+>/g,"").trim();return !(t&&/^[\s\d٠-٩.\-–()|]+$/.test(t)&&/[\d٠-٩]/.test(t)&&t.length<8)});
   try{await fixOcrRefs()}catch(e){}}
 async function runOcrRaw(signal){
@@ -1332,7 +1332,13 @@ async function cropFigures(html,p){
           const x0=Math.round(l/1000*bmp.width),y0=Math.round(t/1000*bmp.height),w=Math.round((r-l)/1000*bmp.width),h=Math.round((b-t)/1000*bmp.height);
           const sc=Math.min(1,900/w);const c=document.createElement("canvas");c.width=Math.max(1,Math.round(w*sc));c.height=Math.max(1,Math.round(h*sc));
           const ctx=c.getContext("2d");ctx.fillStyle="#fff";ctx.fillRect(0,0,c.width,c.height);ctx.imageSmoothingQuality="high";ctx.drawImage(bmp,x0,y0,w,h,0,0,c.width,c.height);
-          out=out.replace(m[0],`<p class="al-c"><img src="${c.toDataURL("image/jpeg",.85)}" alt=""></p>`);
+          // garde-fou : une « image » qui contient des mots (titre, cadre à remplir) redevient du texte
+          let words=null;
+          try{if(!window.Tesseract)await loadScript(LIB.tess);if(!d.tessW){d.tessW=await Tesseract.createWorker(ocrLangs(),1);await d.tessW.setParameters({tessedit_pageseg_mode:"6"})}
+            const rr=await d.tessW.recognize(c);const lines=(rr.data.text||"").split(/\n+/).map(x=>x.replace(/[^\p{L}\p{N}\s.:()\-–?!،؛]/gu," ").replace(/\s+/g," ").trim()).filter(x=>(x.match(/\p{L}{2,}/gu)||[]).length>=1&&x.length>=4);
+            if(lines.join(" ").match(/[\u0600-\u06FF]{3,}/g)?.length>=1)words=lines}catch(e){}
+          if(words&&words.length){out=out.replace(m[0],words.slice(0,6).map(w=>`<p>${esc(w)}</p>`).join("")+`<p>1. ..................</p><p>2. ..................</p><p>3. ..................</p>`)}
+          else out=out.replace(m[0],`<p class="al-c"><img src="${c.toDataURL("image/jpeg",.85)}" alt=""></p>`);
         }else out=out.replace(m[0],"");
         continue}
       if(!gm||!m[2]||m[2].replace(/<[^>]+>/g,"").trim().length<=8){out=out.replace(m[0],"");continue}
