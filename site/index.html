@@ -2276,7 +2276,7 @@ async function fixOcrRefs(){
    Les requêtes sont mises en file d'attente et réparties sur tous les modèles disponibles :
    un long document se traduit à la suite, sans erreur de quota. */
 var OVH_DEFAULT="https://oai.endpoints.kepler.ai.cloud.ovh.net/v1";
-var ENG={junk:{},base:OVH_DEFAULT,models:["gpt-oss-120b","Meta-Llama-3_3-70B-Instruct","Mistral-Small-3.2-24B-Instruct-2506","Qwen3-32B"],uses:{},cool:{},dead:new Set(),status:"unknown",last:null,vision:[],noExtra:new Set(),quality:"best",baseOf:{},limitOf:{},fast:false};
+var ENG={junk:{},base:OVH_DEFAULT,models:["gpt-oss-120b","Meta-Llama-3_3-70B-Instruct","Mistral-Small-3.2-24B-Instruct-2506","Qwen3-32B"],uses:{},lat:{},cool:{},dead:new Set(),status:"unknown",last:null,vision:[],noExtra:new Set(),quality:"best",baseOf:{},limitOf:{},fast:false};
 try{ENG.quality=localStorage.getItem("smsm.q2")||"auto"}catch(e){}
 try{const r=localStorage.getItem("smsm.relay");if(r)ENG.base=r.replace(/\/+$/,"")}catch(e){}
 // ordre de préférence pour la qualité (arabe ↔ français) : le plus grand modèle d'abord
@@ -2316,8 +2316,11 @@ async function discoverOvh(){
   }catch(e){ENG.status=e instanceof TypeError?"blocked":"unknown"}
   renderSettings();
 }
+// vitesse mesurée : un modèle lent (>20 s par passage) passe derrière les modèles rapides de qualité proche
+const eff=m=>{const l=ENG.lat[m];return qual(m)-(l==null?0:l>45?25:l>30?16:l>20?9:l>12?3:0)};
 async function slot(signal,list,avoid){
   let L0=list||ENG.models;if(avoid&&avoid.size){const c=L0.filter(m=>!avoid.has(m)&&!ENG.dead.has(m));if(c.length)L0=c}
+  L0=[...L0].sort((a,b)=>eff(b)-eff(a));
   for(;;){
     if(signal&&signal.aborted)throw{code:"cancelled"};
     const now=Date.now();let wait=Infinity;
@@ -2345,10 +2348,10 @@ async function ovhOnce(input,opts,model){
   // garde-fous de vitesse : un modèle qui ne répond pas (ou réfléchit trop longtemps) est abandonné, le passage repart sur un autre modèle
   const ctl=new AbortController(),t0=Date.now(),img=Array.isArray(input);let tmo=false,timer;
   const onUser=()=>ctl.abort();if(opts.signal){if(opts.signal.aborted)throw{code:"cancelled"};opts.signal.addEventListener("abort",onUser,{once:true})}
-  const arm=ms=>{clearTimeout(timer);timer=setTimeout(()=>{tmo=true;ctl.abort()},Math.max(1000,Math.min(ms,(img?240000:120000)-(Date.now()-t0))))};
+  const arm=ms=>{clearTimeout(timer);timer=setTimeout(()=>{tmo=true;ctl.abort()},Math.max(1000,Math.min(ms,(img?240000:75000)-(Date.now()-t0))))};
   const done=()=>{clearTimeout(timer);if(opts.signal)opts.signal.removeEventListener("abort",onUser)};
   const slow=()=>{done();ENG.cool[model]=Date.now()+300000;throw{code:"retry"}};
-  arm(img?60000:30000);
+  arm(img?60000:20000);
   try{r=await fetch((ENG.baseOf[model]||ENG.base)+"/chat/completions",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({model,stream:true,max_tokens:8000,temperature:0.2,messages:[{role:"user",content:input}],...extra}),signal:ctl.signal})}
   catch(e){if(tmo)slow();done();if(opts.signal&&opts.signal.aborted)throw{code:"cancelled"};if(fast){ENG.dead.add(model);throw{code:"retry"}}ENG.status="blocked";renderSettings();throw{code:"ovh_blocked"}}
   if(!r.ok)done();
@@ -2369,7 +2372,7 @@ async function ovhOnce(input,opts,model){
   done();
   text=noThink(text);
   if(!text.trim())throw{code:"retry"};
-  ENG.last=model;
+  ENG.last=model;{const d=(Date.now()-t0)/1000,p=ENG.lat[model];ENG.lat[model]=p==null?d:p*.6+d*.4}
   return{text,truncated:trunc,model};
 }
 function makeEngine(){
