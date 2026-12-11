@@ -2326,8 +2326,16 @@ async function ovhOnce(input,opts,model){
   let r;
   const extra=ENG.noExtra.has(model)?{}:/gpt-oss/i.test(model)?{reasoning_effort:"low"}:/qwen3/i.test(model)?{chat_template_kwargs:{enable_thinking:false}}:{};
   const fast=!!ENG.baseOf[model];
-  try{r=await fetch((ENG.baseOf[model]||ENG.base)+"/chat/completions",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({model,stream:true,max_tokens:8000,temperature:0.2,messages:[{role:"user",content:input}],...extra}),signal:opts.signal})}
-  catch(e){if(opts.signal&&opts.signal.aborted)throw{code:"cancelled"};if(fast){ENG.dead.add(model);throw{code:"retry"}}ENG.status="blocked";renderSettings();throw{code:"ovh_blocked"}}
+  // garde-fous de vitesse : un modèle qui ne répond pas (ou réfléchit trop longtemps) est abandonné, le passage repart sur un autre modèle
+  const ctl=new AbortController(),t0=Date.now(),img=Array.isArray(input);let tmo=false,timer;
+  const onUser=()=>ctl.abort();if(opts.signal){if(opts.signal.aborted)throw{code:"cancelled"};opts.signal.addEventListener("abort",onUser,{once:true})}
+  const arm=ms=>{clearTimeout(timer);timer=setTimeout(()=>{tmo=true;ctl.abort()},Math.max(1000,Math.min(ms,(img?240000:120000)-(Date.now()-t0))))};
+  const done=()=>{clearTimeout(timer);if(opts.signal)opts.signal.removeEventListener("abort",onUser)};
+  const slow=()=>{done();ENG.cool[model]=Date.now()+300000;throw{code:"retry"}};
+  arm(img?60000:30000);
+  try{r=await fetch((ENG.baseOf[model]||ENG.base)+"/chat/completions",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({model,stream:true,max_tokens:8000,temperature:0.2,messages:[{role:"user",content:input}],...extra}),signal:ctl.signal})}
+  catch(e){if(tmo)slow();done();if(opts.signal&&opts.signal.aborted)throw{code:"cancelled"};if(fast){ENG.dead.add(model);throw{code:"retry"}}ENG.status="blocked";renderSettings();throw{code:"ovh_blocked"}}
+  if(!r.ok)done();
   if((r.status===400||r.status===422)&&Object.keys(extra).length){ENG.noExtra.add(model);ENG.uses[model]=(ENG.uses[model]||[]).slice(0,-1);throw{code:"retry"}}
   if(fast&&[401,403,500].includes(r.status)){ENG.dead.add(model);throw{code:"retry"}}
   if(r.status===404||r.status===400||r.status===422){ENG.dead.add(model);throw{code:"retry"}}
@@ -2336,12 +2344,13 @@ async function ovhOnce(input,opts,model){
   if(!r.ok){ENG.cool[model]=Date.now()+(fast?15000:60000);throw{code:"retry"}}
   ENG.status="ok";
   const reader=r.body.getReader(),dec=new TextDecoder();let buf="",text="",trunc=false;
-  try{for(;;){const{done,value}=await reader.read();if(done)break;buf+=dec.decode(value,{stream:true});let i;
+  try{for(;;){const{done:fin,value}=await reader.read();if(fin)break;arm(25000);buf+=dec.decode(value,{stream:true});let i;
     while((i=buf.indexOf("\n"))>=0){const line=buf.slice(0,i).trim();buf=buf.slice(i+1);if(!line.startsWith("data:"))continue;const raw=line.slice(5).trim();if(raw==="[DONE]")continue;
       let d;try{d=JSON.parse(raw)}catch(e){continue}const c=d.choices&&d.choices[0];if(!c)continue;
       if(c.delta&&typeof c.delta.content==="string"&&c.delta.content){text+=c.delta.content;const shown=noThink(text);if(shown)opts.onText&&opts.onText({text:shown,delta:c.delta.content})}
       if(c.finish_reason==="length")trunc=true}}}
-  catch(e){if(opts.signal&&opts.signal.aborted)throw{code:"cancelled"};throw{code:"retry"}}
+  catch(e){if(tmo&&!(opts.signal&&opts.signal.aborted))slow();done();if(opts.signal&&opts.signal.aborted)throw{code:"cancelled"};throw{code:"retry"}}
+  done();
   text=noThink(text);
   if(!text.trim())throw{code:"retry"};
   ENG.last=model;
